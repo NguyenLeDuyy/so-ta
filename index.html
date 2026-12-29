@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sổ tạ">
+<title>Sổ tạ Push Pull</title>
+<style>
+:root{--bg:#f4f5f2;--card:#fff;--ink:#17190f;--mut:#666b5c;--line:#dfe2d8;--acc:#4d6b00;--onacc:#fff;--soft:#eaf3d3}
+@media (prefers-color-scheme:dark){:root{--bg:#0d0f0a;--card:#181b12;--ink:#f2f4ea;--mut:#9aa08c;--line:#2d3222;--acc:#c3f53c;--onacc:#10130a;--soft:#242d12}}
+:root[data-theme=dark]{--bg:#0d0f0a;--card:#181b12;--ink:#f2f4ea;--mut:#9aa08c;--line:#2d3222;--acc:#c3f53c;--onacc:#10130a;--soft:#242d12}
+:root[data-theme=light]{--bg:#f4f5f2;--card:#fff;--ink:#17190f;--mut:#666b5c;--line:#dfe2d8;--acc:#4d6b00;--onacc:#fff;--soft:#eaf3d3}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif;padding:14px 12px 96px;max-width:620px;margin-inline:auto}
+button,input,select{font:inherit;color:inherit}button{background:var(--card);border:1px solid var(--line);border-radius:10px;min-height:40px;padding:0 12px;cursor:pointer}
+button.on{background:var(--acc);color:var(--onacc);border-color:var(--acc);font-weight:600}
+h1{font-size:22px;margin:0}.mut{color:var(--mut);font-size:13px}.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<style>header{margin-bottom:12px}#days{margin:10px 0}#days button{flex:1;padding:4px;line-height:1.2;min-height:48px}</style>
+<header><h1>Sổ tạ</h1><div class="mut" id="status">Đang mở…</div>
+<div class="row" id="days"></div>
+<div class="row"><span class="mut">Hôm nay bạn thấy:</span><span class="row" id="mood"></span></div></header>
+<style>.ex{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}.ex h2{font-size:16px;margin:0}
+.set{border-top:1px solid var(--line);margin-top:8px;padding-top:8px}.tip{font-size:13px;color:var(--acc);margin-bottom:5px;font-weight:600}
+.f{display:grid;grid-template-columns:22px 1fr 1fr 1.25fr 46px;gap:6px;align-items:end}.f label{font-size:11px;color:var(--mut);display:block}
+.f input,.f select{width:100%;height:40px;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:0 6px;font-size:16px}.f button{padding:0}
+.set.done{background:var(--soft);border-radius:10px;padding:8px}.foot{margin-top:8px}.foot button{font-size:13px;min-height:34px}
+.panel{margin-top:8px;font-size:13px}.panel input{width:64px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:5px;font-size:16px}</style>
+<main id="list"></main>
+<style>#data textarea,#data input{width:100%;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;margin-top:8px;padding:8px;font-size:16px}#data textarea{height:110px}#data button{margin-top:8px}#login[hidden]{display:none}</style>
+<section id="data">
+<form id="login" hidden><b>Đăng nhập để đồng bộ</b><input id="email" type="email" autocomplete="username" placeholder="Email"><input id="pass" type="password" autocomplete="current-password" placeholder="Mật khẩu"><button>Đăng nhập</button><div class="mut" id="lerr"></div></form>
+<div class="row"><button id="export">Copy bản sao lưu</button><button id="import">Khôi phục</button></div><div id="out"></div></section>
+<style>#timer{position:fixed;left:12px;right:12px;bottom:12px;max-width:596px;margin:auto;background:var(--acc);color:var(--onacc);border-radius:14px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:18px}#timer[hidden]{display:none}#timer button{color:var(--ink)}</style>
+<div id="timer" hidden><span id="tleft"></span><span class="row"><button id="more">+30s</button><button id="stop">Bỏ qua</button></span></div>
+<script>
+// DÁN CẤU HÌNH FIREBASE VÀO ĐÂY (để trống thì chỉ lưu trên điện thoại)
+const FIREBASE={apiKey:'',authDomain:'',projectId:'',appId:''};
+// [id, tên, hiệp, rep thấp, rep cao, kg đầu, bước tăng kg, nghỉ giây, lần cũ ở app trước]
+const DAYS=[
+{k:'pushA',n:'Push A',d:'Thứ 3',wd:2,ex:[
+['a-chest','Chest Press (máy)',4,8,12,30,2.5,120,'4 hiệp · 7–8 rep · 30 kg'],
+['a-shoulder','Shoulder Press (máy)',3,10,14,20,2.5,90,'3 hiệp · 12–14 rep · 20 kg'],
+['a-legpress','Leg Press chân hẹp',3,8,12,90,5,120,'3 hiệp · 9 rep · 90 kg'],
+['a-lateral','Lateral Raises (máy)',3,12,18,35,2.5,60,'2 hiệp · 15 rep · 35 kg'],
+['a-legext','Leg Extensions (máy)',2,15,25,80,5,60,'2 hiệp · 25 rep · 80–105 kg'],
+['a-pushdown','Triceps Pushdown dây thừng',2,12,18,25,2.5,60,'2 hiệp · 14–16 rep · 25–26 kg'],
+['a-calf','Standing Calf Raises (máy)',2,18,25,87,4,60,'3 hiệp · 23–25 rep · 87–91 kg'],
+['a-crunch','Tuck Crunches (cáp)',2,8,12,10,2.5,45,'3 hiệp · 8–10 rep · 10 kg']]},
+{k:'pullA',n:'Pull A',d:'Thứ 5',wd:4,ex:[
+['b-pulldown','Lat Pulldown tay rộng',3,8,12,55,5,90,'3 hiệp · 8–14 rep · 55–70 kg'],
+['b-row','Row máy tay hẹp',3,8,12,'',5,90,'chưa có số'],
+['b-rdl','Romanian Deadlift (tạ đòn)',3,8,12,30,2.5,120,'3 hiệp · 8 rep · 30 kg'],
+['b-legcurl','Lying Leg Curl (máy)',2,10,14,40,5,60,'3 hiệp · 11–13 rep · 40–45 kg'],
+['b-revfly','Reverse Butterfly (máy)',2,10,15,30,2.5,60,'2 hiệp · 12 rep · 30 kg'],
+['b-curl','Cuốn tạ đơn tay trước',4,10,14,'',2,60,'bài mới'],
+['b-backext','Back Extension trên ghế',2,9,12,55,5,60,'3 hiệp · 9–11 rep · 55 kg']]},
+{k:'pushB',n:'Push B',d:'Thứ 7',wd:6,ex:[
+['c-incline','Incline Chest Press (máy)',3,8,12,30,2.5,120,'3 hiệp · 6–12 rep · 30–35 kg'],
+['c-fly','Butterfly tay thẳng (máy)',3,10,15,20,2.5,60,'4 hiệp · 10–16 rep · 20–25 kg'],
+['c-legpress','Leg Press chân hẹp',3,10,12,85,5,120,'3 hiệp · 11–12 rep · 85 kg'],
+['c-lateral','Dang vai ngang (tạ đơn)',3,12,20,'',1,60,'bài mới'],
+['c-overhead','Overhead Triceps Extension dây',2,9,14,30,2.5,60,'2 hiệp · 9 rep · 30 kg'],
+['c-pushdown','Triceps Pushdown dây thừng',2,14,18,30,2.5,60,'2 hiệp · 17–18 rep · 30 kg'],
+['c-calf','Standing Calf Raises (máy)',2,18,25,91,4,60,'2 hiệp · 22–24 rep · 91 kg'],
+['c-situp','Decline Sit-Up (ôm tạ)',3,10,18,10,2.5,60,'4 hiệp · 8–18 rep · 10–17,5 kg']]},
+{k:'pullB',n:'Pull B',d:'CN',wd:0,ex:[
+['d-row','Row cáp tay hẹp',3,8,12,60,5,90,'3 hiệp · 10–11 rep · 60 kg'],
+['d-widerow','Row máy tay rộng',3,6,10,60,5,120,'3 hiệp · 5–6 rep · 60 kg'],
+['d-preacher','Preacher Curl (máy)',4,10,14,30,2.5,60,'3 hiệp · 11–13 rep · 30 kg'],
+['d-revfly','Reverse Butterfly (máy)',2,10,15,25,2.5,60,'2 hiệp · 10–12 rep · 25 kg'],
+['d-legcurl','Lying Leg Curl (máy)',3,10,16,40,5,60,'4 hiệp · 10–16 rep · 40–45 kg'],
+['d-shrug','Shrugs (cáp), bỏ nếu thiếu giờ',3,15,23,80,5,60,'3 hiệp · 21–23 rep · 80 kg']]}];
+const $=i=>document.getElementById(i);
+const el=(t,p={},...c)=>{const e=Object.assign(document.createElement(t),p);e.append(...c);return e};
+const ls={get(k){try{return JSON.parse(localStorage.getItem('sota.'+k))}catch(e){return null}},set(k,v){try{localStorage.setItem('sota.'+k,JSON.stringify(v))}catch(e){}}};
+const pad=n=>String(n).padStart(2,'0');
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const nice=s=>s.slice(8)+'/'+s.slice(5,7);
+const num=v=>{const n=parseFloat(String(v).replace(',','.'));return isFinite(n)&&n>=0?n:''};
+let logs=ls.get('logs')||{},cfg=ls.get('cfg')||{},draft=ls.get('draft')||{},mood=1,ready=true,open={};
+let day=(()=>{const w=new Date().getDay();for(let i=0;i<7;i++){const x=DAYS.findIndex(d=>d.wd===(w+i)%7);if(x>=0)return x}return 0})();
+const sid=()=>today()+'_'+DAYS[day].k;
+const conf=x=>Object.assign({sets:x[2],lo:x[3],hi:x[4],inc:x[6]},cfg[x[0]]);
+const history=id=>Object.entries(logs).filter(([k,l])=>k.slice(0,10)<today()&&l.ex[id]&&l.ex[id].some(Boolean)).sort((a,b)=>b[0].localeCompare(a[0]));
+function suggest(x,i){
+  const c=conf(x),h=history(x[0]),find=a=>a&&a[1].ex[x[0]][i];
+  const p=find(h.find(a=>find(a)));
+  if(!p)return{kg:x[5],r:c.lo,t:'Buổi đầu: chọn tạ còn dư 1–2 rep, mục tiêu '+c.lo+'–'+c.hi+' rep'};
+  const last='Trước '+p.kg+'kg×'+p.r+(p.rir===''?'':' (dư '+p.rir+')')+' → ';
+  const out=(kg,r,why)=>({kg,r,t:last+why+': '+(kg===''?'':kg+'kg × ')+r});
+  if(mood===0)return out(p.kg,p.r,'mệt, giữ nguyên');
+  const up=p.kg===''?'':Math.round((p.kg+c.inc)*100)/100,down=p.kg===''?'':Math.max(0,Math.round((p.kg-c.inc)*100)/100);
+  if(p.r>=c.hi){return p.rir===0?out(p.kg,p.r,'đã kịch sức, giữ thêm buổi'):out(up,c.lo,'tăng tạ')}
+  if(p.r<c.lo){const q=find(h.slice(1).find(a=>find(a)));return q&&q.r<c.lo&&q.kg>=p.kg?out(down,c.lo,'hụt 2 buổi, giảm tạ'):out(p.kg,c.lo,'cố đủ rep')}
+  if(p.rir===0)return out(p.kg,p.r,'đã kịch sức, lặp lại cho chắc');
+  const more=mood===2&&p.rir>=2?2:1;
+  return out(p.kg,Math.min(c.hi,p.r+more),'tăng rep');
+}
+let chain=Promise.resolve();
+function save(){
+  const id=sid(),ex={};
+  const old=(logs[id]&&logs[id].ex)||{};
+  DAYS[day].ex.forEach(x=>{const k=x[0],s=Array.from(old[k]||[],v=>v||null);
+    Array.from((draft[id]&&draft[id][k])||[]).forEach((v,i)=>{if(v){while(s.length<i)s.push(null);s[i]=v.done?{kg:v.kg,r:v.r,rir:v.rir}:null}});
+    if(s.some(Boolean))ex[k]=s});
+  const doc={date:today(),day:DAYS[day].k,ex};
+  logs[id]=doc;ls.set('logs',logs);
+  push(id);
+}
+let fs=null,uid='';
+const note=t=>{$('status').textContent=t};
+const fail=()=>note('Chưa lưu được lên mạng, số vẫn giữ trên máy này');
+function send(path,data){if(!fs||!uid)return;note('Đã lưu trên máy, đang đồng bộ…');fs.setDoc(fs.doc(fs.db,'users',uid,...path),data).then(()=>note('Đã đồng bộ lên mạng'),fail)}
+const push=id=>send(['logs',id],logs[id]);
+function saveCfg(){ls.set('cfg',cfg);send(['settings','main'],{cfg})}
+function setRow(x,i){
+  const id=sid(),s=suggest(x,i),saved=logs[id]&&logs[id].ex[x[0]]&&logs[id].ex[x[0]][i];
+  const d=((draft[id]=draft[id]||{})[x[0]]=draft[id][x[0]]||[]);
+  const v=d[i]||(saved?Object.assign({done:true},saved):null);
+  const cur=v||{kg:s.kg,r:s.r,rir:'',done:false};
+  const kg=el('input',{inputMode:'decimal',value:cur.kg}),r=el('input',{inputMode:'numeric',value:cur.r});
+  const rir=el('select');[['','—'],[0,'0: kịch'],[1,'dư 1'],[2,'dư 2'],[3,'dư 3+']].forEach(([a,b])=>rir.append(el('option',{value:a,textContent:b})));rir.value=cur.rir;
+  const read=done=>({kg:num(kg.value),r:num(r.value),rir:num(rir.value),done});
+  const keep=()=>{d[i]=read(cur.done);ls.set('draft',draft);if(cur.done)save()};
+  kg.oninput=r.oninput=rir.onchange=keep;
+  const ok=el('button',{textContent:'✓',className:cur.done?'on':'',ariaLabel:'Xong hiệp '+(i+1),disabled:!ready});
+  ok.onclick=()=>{const done=!cur.done;if(done&&num(r.value)===''){r.focus();return}d[i]=read(done);ls.set('draft',draft);save();if(done)rest(x[7]);render()};
+  return el('div',{className:'set'+(cur.done?' done':'')},el('div',{className:'tip',textContent:s.t}),
+    el('div',{className:'f'},el('b',{textContent:i+1}),el('div',{},el('label',{textContent:'kg'}),kg),el('div',{},el('label',{textContent:'rep'}),r),el('div',{},el('label',{textContent:'còn dư'}),rir),ok));
+}
+function panel(x){
+  const c=conf(x),p=el('div',{className:'panel'});
+  if(open[x[0]]==='h'){
+    const h=history(x[0]);
+    if(!h.length)p.append(el('div',{className:'mut',textContent:'Chưa có buổi nào trước hôm nay.'}));
+    h.slice(0,12).forEach(([k,l])=>p.append(el('div',{textContent:nice(k)+':  '+l.ex[x[0]].filter(Boolean).map(s=>s.kg+'×'+s.r).join('  ·  ')})));
+  }else{
+    const row=el('div',{className:'row'});
+    [['sets','Số hiệp'],['lo','Rep thấp'],['hi','Rep cao'],['inc','Bước tăng kg']].forEach(([k,t])=>{
+      const i=el('input',{inputMode:'decimal',value:c[k],disabled:!ready});
+      i.onchange=()=>{let n=num(i.value);if(n===''||n===0){i.value=c[k];return}if(k==='sets')n=Math.min(10,Math.round(n));cfg[x[0]]=Object.assign({},cfg[x[0]],{[k]:n});saveCfg();render()};
+      row.append(el('label',{},t+' ',i))});
+    p.append(row);
+  }
+  return p;
+}
+function render(){
+  $('days').replaceChildren(...DAYS.map((d,i)=>el('button',{className:i===day?'on':'',onclick:()=>{day=i;render()}},d.n,el('br'),el('small',{textContent:d.d}))));
+  $('mood').replaceChildren(...['Mệt','Bình thường','Khoẻ'].map((t,i)=>el('button',{textContent:t,className:i===mood?'on':'',onclick:()=>{mood=i;render()}})));
+  $('list').replaceChildren(...DAYS[day].ex.map(x=>{
+    const c=conf(x),card=el('article',{className:'ex'},el('h2',{textContent:x[1]}),el('div',{className:'mut',textContent:'Mục tiêu '+c.lo+'–'+c.hi+' rep · nghỉ '+x[7]+'s · app cũ: '+x[8]}));
+    for(let i=0;i<c.sets;i++)card.append(setRow(x,i));
+    const tog=(k,t)=>el('button',{textContent:t,className:open[x[0]]===k?'on':'',onclick:()=>{open[x[0]]=open[x[0]]===k?'':k;render()}});
+    card.append(el('div',{className:'row foot'},tog('h','Lịch sử'),tog('s','Chỉnh hiệp/rep')));
+    if(open[x[0]])card.append(panel(x));
+    return card}));
+}
+let end=0,tick=0;
+function rest(s){end=Date.now()+s*1000;clearInterval(tick);tick=setInterval(show,250);show()}
+function show(){const s=Math.ceil((end-Date.now())/1000);$('timer').hidden=false;$('tleft').textContent=s>0?'Nghỉ '+Math.floor(s/60)+':'+pad(s%60):'Hết giờ, vào hiệp!';if(s<=0)clearInterval(tick)}
+$('more').onclick=()=>rest(Math.max(0,(end-Date.now())/1000)+30);
+$('stop').onclick=()=>{clearInterval(tick);$('timer').hidden=true};
+$('export').onclick=async()=>{const t=JSON.stringify({logs,cfg});const a=el('textarea',{value:t,readOnly:true});$('out').replaceChildren(a);try{await navigator.clipboard.writeText(t);$('export').textContent='Đã copy'}catch(e){a.select()}};
+$('import').onclick=()=>{
+  const a=el('textarea',{placeholder:'Dán bản sao lưu vào đây'}),b=el('button',{textContent:'Khôi phục từ nội dung trên'});
+  b.onclick=()=>{let d;try{d=JSON.parse(a.value);if(!d||typeof d.logs!=='object')throw 0}catch(e){b.textContent='Bản sao lưu không đúng, dán lại';return}
+    Object.assign(logs,d.logs);Object.assign(cfg,d.cfg||{});draft={};ls.set('draft',draft);ls.set('logs',logs);Object.keys(d.logs).forEach(push);saveCfg();render();b.textContent='Đã khôi phục'};
+  $('out').replaceChildren(a,b)};
+render();
+(async()=>{
+  if(!FIREBASE.apiKey){note('Đang lưu trên điện thoại này, nhớ sao lưu');return}
+  try{
+    const V='https://www.gstatic.com/firebasejs/13.5.1/';
+    const [A,U,F]=await Promise.all(['app','auth','firestore'].map(n=>import(V+'firebase-'+n+'.js')));
+    const app=A.initializeApp(FIREBASE),auth=U.getAuth(app),db=F.getFirestore(app);
+    $('login').onsubmit=async e=>{e.preventDefault();$('lerr').textContent='';try{await U.signInWithEmailAndPassword(auth,$('email').value.trim(),$('pass').value);$('pass').value=''}catch(err){$('lerr').textContent='Không đăng nhập được, kiểm tra email, mật khẩu và mạng'}};
+    U.onAuthStateChanged(auth,async user=>{
+      $('login').hidden=!!user;fs=null;uid='';
+      if(!user){note('Chưa đăng nhập: đang lưu trên máy này (ô đăng nhập ở cuối trang)');return}
+      try{
+        const [q,s]=await Promise.all([F.getDocs(F.collection(db,'users',user.uid,'logs')),F.getDoc(F.doc(db,'users',user.uid,'settings','main'))]);
+        const cloud={};q.forEach(d=>{cloud[d.id]=d.data()});
+        const only=Object.keys(logs).filter(k=>!cloud[k]);
+        Object.assign(logs,cloud);if(s.exists())cfg=s.data().cfg||{};
+        fs={db,doc:F.doc,setDoc:F.setDoc};uid=user.uid;ls.set('logs',logs);ls.set('cfg',cfg);
+        note('Đã đồng bộ lên mạng');only.forEach(push);render();
+      }catch(e){note('Không tải được dữ liệu trên mạng (kiểm tra mạng và Rules)')}
+    });
+  }catch(e){note('Không kết nối được database, đang lưu trên máy này')}
+})();
+</script>
+</body>
+</html>
