@@ -34,6 +34,11 @@ h1{font-size:32px;margin:0;letter-spacing:-.03em}.mut{color:var(--mut);font-size
 .panel{margin-top:10px;font-size:13px}.panel input{width:64px;background:var(--in);border:0;border-radius:8px;padding:6px;font-size:16px}.panel svg{width:100%;height:70px;margin-bottom:6px}
 #data{margin-top:20px}#data input,#data textarea{width:100%;background:var(--in);border:1px solid var(--line);border-radius:12px;margin-top:8px;padding:10px;font-size:16px}#data textarea{height:110px}#data button{margin-top:8px}#login{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:8px}#login[hidden]{display:none}
 #timer{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));max-width:536px;margin:auto;background:var(--acc);color:var(--onacc);border-radius:18px;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:20px;box-shadow:0 10px 30px #000a;z-index:3}#timer[hidden]{display:none}#timer button{background:#0d1100;color:var(--acc);font-size:14px}
+.sess{display:flex;gap:8px;margin-top:12px}.sess button{flex:1;min-height:48px;font-weight:700}.clock{float:right;font-size:28px;font-weight:800;font-variant-numeric:tabular-nums}
+#days .run{grid-column:1/-1;text-align:center;font-size:13px;font-weight:700;color:var(--tip);font-variant-numeric:tabular-nums;padding:2px}
+dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:20px;width:min(92vw,520px);max-height:86vh;padding:18px}dialog::backdrop{background:#000a}
+dialog h2{margin:0 0 4px;font-size:22px}.kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:12px 0}.kpi div{background:var(--in);border-radius:12px;padding:8px;text-align:center;font-size:12px;color:var(--mut)}.kpi b{display:block;font-size:20px;color:var(--ink)}
+.res{border-top:1px solid var(--line);padding:10px 0;display:flex;justify-content:space-between;gap:10px}.pct{flex:none;font-weight:800;font-size:18px;text-align:right}.up{color:var(--tip)}.dn{color:#e5604d}dialog>button{width:100%;margin-top:8px}
 @media(prefers-reduced-motion:reduce){button:active{transform:none}}
 </style>
 <meta name="theme-color" content="#0b0d10">
@@ -48,6 +53,7 @@ h1{font-size:32px;margin:0;letter-spacing:-.03em}.mut{color:var(--mut);font-size
 <section id="data">
 <form id="login" hidden><b>Đăng nhập để đồng bộ</b><input id="email" type="email" autocomplete="username" placeholder="Email"><input id="pass" type="password" autocomplete="current-password" placeholder="Mật khẩu"><button>Đăng nhập</button><div class="mut" id="lerr"></div></form>
 <div class="row"><button id="export">Copy bản sao lưu</button><button id="import">Khôi phục</button></div><div id="out"></div></section>
+<dialog id="report"></dialog>
 <div id="timer" hidden><span id="tleft"></span><span class="row"><button id="more">+30s</button><button id="stop">Bỏ qua</button></span></div>
 <script>
 // DÁN CẤU HÌNH FIREBASE VÀO ĐÂY (để trống thì chỉ lưu trên điện thoại)
@@ -96,9 +102,12 @@ const nice=s=>s.slice(8)+'/'+s.slice(5,7);
 const num=v=>{const n=parseFloat(String(v).replace(',','.'));return isFinite(n)&&n>=0?n:''};
 let logs=ls.get('logs')||{},cfg=ls.get('cfg')||{},draft=ls.get('draft')||{},mood=1,ready=true,open={};
 let day=(()=>{const w=new Date().getDay();for(let i=0;i<7;i++){const x=DAYS.findIndex(d=>d.wd===(w+i)%7);if(x>=0)return x}return 0})();
-const sid=()=>today()+'_'+DAYS[day].k;
+let sess=ls.get('session');
+if(sess&&Date.now()-sess.start>6*3600e3){sess=null;ls.set('session',null)}
+const running=()=>sess&&sess.id.slice(11)===DAYS[day].k;
+const sid=()=>running()?sess.id:today()+'_'+DAYS[day].k;
 const conf=x=>Object.assign({sets:x[2],lo:x[3],hi:x[4],inc:x[6]},cfg[x[0]]);
-const history=id=>Object.entries(logs).filter(([k,l])=>k.slice(0,10)<today()&&l.ex[id]&&l.ex[id].some(Boolean)).sort((a,b)=>b[0].localeCompare(a[0]));
+const history=id=>Object.entries(logs).filter(([k,l])=>k.slice(0,10)<sid().slice(0,10)&&l.ex[id]&&l.ex[id].some(Boolean)).sort((a,b)=>b[0].localeCompare(a[0]));
 function suggest(x,i){
   const c=conf(x),h=history(x[0]),find=a=>a&&a[1].ex[x[0]][i];
   const p=find(h.find(a=>find(a)));
@@ -120,7 +129,8 @@ function save(){
   DAYS[day].ex.forEach(x=>{const k=x[0],s=Array.from(old[k]||[],v=>v||null);
     Array.from((draft[id]&&draft[id][k])||[]).forEach((v,i)=>{if(v){while(s.length<i)s.push(null);s[i]=v.done?{kg:v.kg,r:v.r,rir:v.rir}:null}});
     if(s.some(Boolean))ex[k]=s});
-  const doc={date:today(),day:DAYS[day].k,ex};
+  const doc={date:id.slice(0,10),day:DAYS[day].k,ex};
+  ['start','end'].forEach(k=>{if(logs[id]&&logs[id][k])doc[k]=logs[id][k]});
   logs[id]=doc;ls.set('logs',logs);
   push(id);
 }
@@ -145,7 +155,7 @@ function setRow(x,i){
   const step=(inp,by,name)=>{const b=(t,k)=>el('button',{type:'button',textContent:t,ariaLabel:(k>0?'Tăng ':'Giảm ')+name,onclick:()=>{inp.value=Math.max(0,Math.round(((num(inp.value)||0)+k*by)*100)/100);keep()}});
     return el('div',{className:'st'},b('−',-1),el('label',{},inp,name),b('+',1))};
   const ok=el('button',{textContent:'✓',className:cur.done?'on':'',ariaLabel:'Xong hiệp '+(i+1)});
-  ok.onclick=()=>{const done=!cur.done;if(done&&num(r.value)===''){r.focus();return}d[i]=read(done);ls.set('draft',draft);save();if(done)rest(x[7]);render()};
+  ok.onclick=()=>{const done=!cur.done;if(done&&num(r.value)===''){r.focus();return}if(done&&!sess)begin();d[i]=read(done);ls.set('draft',draft);save();if(done)rest(x[7]);render()};
   const chips=el('div',{className:'rir'},el('span',{className:'mut',textContent:'Còn dư '}));
   [0,1,2,3].forEach(v=>chips.append(el('button',{textContent:v===0?'Kịch':v===3?'3+':v,className:rir===v?'on':'',onclick:()=>{rir=rir===v?'':v;keep();if(!cur.done){cur.rir=rir}render()}})));
   return el('div',{className:'set'+(cur.done?' done':'')},el('div',{className:'top'},el('b',{textContent:'Hiệp '+(i+1)}),el('span',{className:'tip',textContent:s.t})),
@@ -178,13 +188,54 @@ function panel(x){
   }
   return p;
 }
+const dur=ms=>{const t=Math.max(0,Math.floor(ms/1000)),h=Math.floor(t/3600);return (h?h+':'+pad(Math.floor(t/60)%60):Math.floor(t/60))+':'+pad(t%60)};
+function clock(){if(sess)document.querySelectorAll('.elapsed').forEach(e=>e.textContent=dur(Date.now()-sess.start))}
+setInterval(clock,1000);
+function begin(){const id=sid(),l=logs[id];
+  sess={id,start:l&&l.start&&l.end?Date.now()-(l.end-l.start):Date.now()};ls.set('session',sess)}
+function finish(){const id=sess.id,l=logs[id];
+  if(l&&Object.keys(l.ex).length){l.start=sess.start;l.end=Date.now();ls.set('logs',logs);push(id)}
+  sess=null;ls.set('session',null);$('stop').onclick();render();if(l&&l.end)report(id)}
+// so với buổi gần nhất trước đó có bài này
+const stat=a=>{const v=(a||[]).filter(Boolean).map(s=>({kg:+s.kg||0,r:+s.r||0}));return{n:v.length,
+  vol:v.reduce((t,s)=>t+s.kg*s.r,0),reps:v.reduce((t,s)=>t+s.r,0),
+  best:Math.max(0,...v.map(s=>s.kg*(1+s.r/30))),top:Math.max(0,...v.map(s=>s.r))}};
+const diff=(a,b)=>b>0?Math.round((a/b-1)*1000)/10:null;
+const sign=p=>(p>0?'+':'')+String(p).replace('.',',')+'%';
+function report(id){
+  const l=logs[id],D=DAYS.find(d=>d.k===l.day),date=id.slice(0,10);
+  const rows=D.ex.filter(x=>l.ex[x[0]]).map(x=>{
+    const cur=stat(l.ex[x[0]]);
+    const old=Object.entries(logs).filter(([k,o])=>k.slice(0,10)<date&&o.ex[x[0]]&&o.ex[x[0]].some(Boolean)).sort((a,b)=>b[0].localeCompare(a[0]))[0];
+    const prev=old&&stat(old[1].ex[x[0]]),weighted=cur.best>0&&(!prev||prev.best>0);
+    return{x,cur,prev,weighted,date:old&&old[0].slice(0,10),
+      str:prev?diff(weighted?cur.best:cur.top,weighted?prev.best:prev.top):null,
+      vol:prev?diff(weighted?cur.vol:cur.reps,weighted?prev.vol:prev.reps):null}});
+  const cmp=rows.filter(r=>r.str!==null),avg=cmp.length?Math.round(cmp.reduce((a,r)=>a+r.str,0)/cmp.length*10)/10:null;
+  const kpi=(v,t)=>el('div',{},el('b',{textContent:v}),t);
+  const color=p=>p>0?' up':p<0?' dn':'';
+  $('report').replaceChildren(el('h2',{textContent:'Tổng kết '+D.n+' · '+nice(date)}),
+    el('div',{className:'mut',textContent:cmp.length?'Tăng '+cmp.filter(r=>r.str>0).length+' · giữ '+cmp.filter(r=>r.str===0).length+' · giảm '+cmp.filter(r=>r.str<0).length+' bài':'Chưa có buổi trước để so, buổi này làm mốc.'}),
+    el('div',{className:'kpi'},kpi(l.end&&l.start?dur(l.end-l.start):'–','thời gian'),kpi(String(rows.reduce((a,r)=>a+r.cur.n,0)),'hiệp'),kpi(avg===null?'–':sign(avg),'sức mạnh TB')),
+    ...rows.map(r=>el('div',{className:'res'},
+      el('span',{},el('b',{textContent:r.x[1]}),el('div',{className:'mut',textContent:r.cur.n+' hiệp · '+(r.weighted?Math.round(r.cur.vol).toLocaleString('vi-VN')+' kg tổng':r.cur.reps+' rep tổng')+(r.date?' · so với '+nice(r.date):'')})),
+      el('span',{className:'pct'+color(r.str)},r.str===null?'mới':sign(r.str),el('div',{className:'mut',textContent:r.vol===null?'':'khối lượng '+sign(r.vol)})))),
+    el('div',{className:'mut',textContent:'% lớn là sức mạnh: 1RM ước tính của hiệp tốt nhất (kg × (1 + rep/30)), bài không tạ thì tính theo rep. % khối lượng là tổng kg × rep, sẽ giảm nếu làm ít hiệp hơn.'}),
+    el('button',{textContent:'Đóng',className:'on',onclick:()=>$('report').close()}));
+  $('report').showModal();$('report').scrollTop=0}
+function session(){
+  const id=sid(),l=logs[id],btn=(t,f,on)=>el('button',{type:'button',textContent:t,className:on?'on':'',onclick:f});
+  if(running())return el('div',{className:'sess'},btn('■ Kết thúc buổi tập',finish,true));
+  if(sess){const k=sess.id.slice(11);return el('div',{className:'sess'},btn('Đang tập '+DAYS.find(d=>d.k===k).n+', bấm để quay lại',()=>{day=DAYS.findIndex(d=>d.k===k);shown=null;render()}))}
+  return el('div',{className:'sess'},btn(l&&l.end?'▶ Tập tiếp':'▶ Bắt đầu buổi tập',()=>{begin();render()},!(l&&l.end)),...(l&&l.end?[btn('Xem tổng kết',()=>report(id),true)]:[]));
+}
 function render(){
   const D=DAYS[day],firstOpen=D.ex.find(x=>count(x)<conf(x).sets);
   if(shown===null||(shown&&!D.ex.some(x=>x[0]===shown)))shown=firstOpen?firstOpen[0]:'';
-  $('days').replaceChildren(...DAYS.map((d,i)=>el('button',{className:i===day?'on':'',onclick:()=>{day=i;shown=null;render()}},d.n,el('br'),el('small',{textContent:d.d}))));
+  $('days').replaceChildren(...DAYS.map((d,i)=>el('button',{className:i===day?'on':'',onclick:()=>{day=i;shown=null;render()}},d.n,el('br'),el('small',{textContent:d.d}))),...(sess?[el('div',{className:'run'},'⏱ Đang tập ',el('span',{className:'elapsed'}))]:[]));
   $('mood').replaceChildren(...['Mệt','Bình thường','Khoẻ'].map((t,i)=>el('button',{textContent:t,className:i===mood?'on':'',onclick:()=>{mood=i;render()}})));
   const total=D.ex.reduce((a,x)=>a+conf(x).sets,0),done=D.ex.reduce((a,x)=>a+count(x),0);
-  $('sum').replaceChildren(el('div',{className:'sum'},el('b',{textContent:done+'/'+total}),el('span',{className:'mut',textContent:' hiệp đã xong'+(done===total?', hết bài!':'')}),el('div',{className:'bar'},Object.assign(el('i'),{style:'width:'+(done/total*100)+'%'}))));
+  $('sum').replaceChildren(el('div',{className:'sum'},...(running()?[el('span',{className:'clock elapsed'})]:[]),el('b',{textContent:done+'/'+total}),el('span',{className:'mut',textContent:' hiệp đã xong'+(done===total?', hết bài!':'')}),el('div',{className:'bar'},Object.assign(el('i'),{style:'width:'+(done/total*100)+'%'})),session()));
   $('list').replaceChildren(...D.ex.map((x,n)=>{
     const c=conf(x),k=count(x),full=k>=c.sets,on=shown===x[0];
     const card=el('article',{className:'ex'+(full?' full':'')},el('button',{className:'head',ariaExpanded:on,onclick:()=>{shown=on?'':x[0];render()}},el('span',{className:'num',textContent:full?'✓':n+1}),el('span',{},el('h2',{textContent:x[1]}),el('span',{className:'mut',textContent:k+'/'+c.sets+' hiệp · '+c.lo+'–'+c.hi+' rep · nghỉ '+x[7]+'s'}))));
@@ -196,6 +247,7 @@ function render(){
       if(open[x[0]])body.append(panel(x));
       card.append(body)}
     return card}));
+  clock();
 }
 let end=0,tick=0;
 function rest(s){end=Date.now()+s*1000;clearInterval(tick);tick=setInterval(show,250);show()}
