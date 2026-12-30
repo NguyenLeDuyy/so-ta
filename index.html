@@ -39,6 +39,7 @@ h1{font-size:32px;margin:0;letter-spacing:-.03em}.mut{color:var(--mut);font-size
 dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:20px;width:min(92vw,520px);max-height:86vh;padding:18px}dialog::backdrop{background:#000a}
 dialog h2{margin:0 0 4px;font-size:22px}.kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:12px 0}.kpi div{background:var(--in);border-radius:12px;padding:8px;text-align:center;font-size:12px;color:var(--mut)}.kpi b{display:block;font-size:20px;color:var(--ink)}
 .res{border-top:1px solid var(--line);padding:10px 0;display:flex;justify-content:space-between;gap:10px}.pct{flex:none;font-weight:800;font-size:18px;text-align:right}.up{color:var(--tip)}.dn{color:#e5604d}dialog>button{width:100%;margin-top:8px}
+.links{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0}.links a{display:flex;align-items:center;justify-content:center;min-height:40px;background:var(--in);border-radius:12px;color:var(--ink);text-decoration:none;font-size:13px;font-weight:600;text-align:center;padding:4px}
 @media(prefers-reduced-motion:reduce){button:active{transform:none}}
 </style>
 <meta name="theme-color" content="#0b0d10">
@@ -93,6 +94,16 @@ const DAYS=[
 ['d-revfly','Reverse Butterfly (máy)',2,10,15,25,2.5,60,'2 hiệp · 10–12 rep · 25 kg'],
 ['d-legcurl','Lying Leg Curl (máy)',3,10,16,40,5,60,'4 hiệp · 10–16 rep · 40–45 kg'],
 ['d-shrug','Shrugs (cáp), bỏ nếu thiếu giờ',3,15,23,80,5,60,'3 hiệp · 21–23 rep · 80 kg']]}];
+// [nhóm cơ chính, từ khoá tìm video/hình]
+const INFO={
+'a-chest':['Ngực giữa','machine chest press'],'a-shoulder':['Vai trước (+ vai giữa)','machine shoulder press'],'a-legpress':['Đùi trước, mông','close stance leg press'],
+'a-lateral':['Vai giữa','machine lateral raise'],'a-legext':['Đùi trước','leg extension machine'],'a-pushdown':['Tay sau','rope triceps pushdown'],'a-calf':['Bắp chân','standing calf raise machine'],'a-crunch':['Bụng','cable crunch'],
+'b-pulldown':['Xô','wide grip lat pulldown'],'b-row':['Lưng giữa, xô','close grip machine row'],'b-rdl':['Đùi sau, mông','barbell romanian deadlift'],'b-legcurl':['Đùi sau','lying leg curl machine'],
+'b-revfly':['Vai sau','reverse pec deck fly'],'b-curl':['Tay trước','dumbbell biceps curl'],'b-backext':['Lưng dưới, mông','45 degree back extension'],
+'c-incline':['Ngực trên (+ vai trước)','incline chest press machine'],'c-fly':['Ngực','pec deck fly straight arm'],'c-legpress':['Đùi trước, mông','close stance leg press'],'c-lateral':['Vai giữa','dumbbell lateral raise'],
+'c-overhead':['Tay sau','overhead cable triceps extension'],'c-pushdown':['Tay sau','rope triceps pushdown'],'c-calf':['Bắp chân','standing calf raise machine'],'c-situp':['Bụng','weighted decline sit up'],
+'d-row':['Lưng giữa, xô','close grip seated cable row'],'d-widerow':['Lưng trên, vai sau','wide grip machine row'],'d-preacher':['Tay trước','preacher curl machine'],'d-revfly':['Vai sau','reverse pec deck fly'],
+'d-legcurl':['Đùi sau','lying leg curl machine'],'d-shrug':['Cầu vai','cable shrug']};
 const $=i=>document.getElementById(i);
 const el=(t,p={},...c)=>{const e=Object.assign(document.createElement(t),p);e.append(...c);return e};
 const ls={get(k){try{return JSON.parse(localStorage.getItem('sota.'+k))}catch(e){return null}},set(k,v){try{localStorage.setItem('sota.'+k,JSON.stringify(v))}catch(e){}}};
@@ -229,6 +240,10 @@ function session(){
   if(sess){const k=sess.id.slice(11);return el('div',{className:'sess'},btn('Đang tập '+DAYS.find(d=>d.k===k).n+', bấm để quay lại',()=>{day=DAYS.findIndex(d=>d.k===k);shown=null;render()}))}
   return el('div',{className:'sess'},btn(l&&l.end?'▶ Tập tiếp':'▶ Bắt đầu buổi tập',()=>{begin();render()},!(l&&l.end)),...(l&&l.end?[btn('Xem tổng kết',()=>report(id),true)]:[]));
 }
+function media_links(id){
+  const q=INFO[id][1],a=(t,href)=>el('a',{textContent:t,href,target:'_blank',rel:'noopener'});
+  return el('div',{className:'links'},a('▶ Video tập','https://www.youtube.com/results?search_query='+encodeURIComponent(q+' form')),a('🖼 Hình & cơ tác động','https://www.google.com/search?udm=2&q='+encodeURIComponent(q+' muscles worked')));
+}
 function render(){
   const D=DAYS[day],firstOpen=D.ex.find(x=>count(x)<conf(x).sets);
   if(shown===null||(shown&&!D.ex.some(x=>x[0]===shown)))shown=firstOpen?firstOpen[0]:'';
@@ -238,9 +253,9 @@ function render(){
   $('sum').replaceChildren(el('div',{className:'sum'},...(running()?[el('span',{className:'clock elapsed'})]:[]),el('b',{textContent:done+'/'+total}),el('span',{className:'mut',textContent:' hiệp đã xong'+(done===total?', hết bài!':'')}),el('div',{className:'bar'},Object.assign(el('i'),{style:'width:'+(done/total*100)+'%'})),session()));
   $('list').replaceChildren(...D.ex.map((x,n)=>{
     const c=conf(x),k=count(x),full=k>=c.sets,on=shown===x[0];
-    const card=el('article',{className:'ex'+(full?' full':'')},el('button',{className:'head',ariaExpanded:on,onclick:()=>{shown=on?'':x[0];render()}},el('span',{className:'num',textContent:full?'✓':n+1}),el('span',{},el('h2',{textContent:x[1]}),el('span',{className:'mut',textContent:k+'/'+c.sets+' hiệp · '+c.lo+'–'+c.hi+' rep · nghỉ '+x[7]+'s'}))));
+    const card=el('article',{className:'ex'+(full?' full':'')},el('button',{className:'head',ariaExpanded:on,onclick:()=>{shown=on?'':x[0];render()}},el('span',{className:'num',textContent:full?'✓':n+1}),el('span',{},el('h2',{textContent:x[1]}),el('span',{className:'mut',textContent:INFO[x[0]][0]+' · '+k+'/'+c.sets+' hiệp · '+c.lo+'–'+c.hi+' rep · nghỉ '+x[7]+'s'}))));
     if(on){
-      const body=el('div',{className:'body'},el('div',{className:'mut',textContent:'App cũ: '+x[8]}));
+      const body=el('div',{className:'body'},el('div',{className:'mut',textContent:'App cũ: '+x[8]}),media_links(x[0]));
       for(let i=0;i<c.sets;i++)body.append(setRow(x,i));
       const tog=(k,t)=>el('button',{textContent:t,className:open[x[0]]===k?'on':'',onclick:()=>{open[x[0]]=open[x[0]]===k?'':k;render()}});
       body.append(el('div',{className:'row foot'},tog('h','Lịch sử'),tog('s','Chỉnh hiệp/rep')));
